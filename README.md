@@ -64,6 +64,10 @@ Verified against a UDM Pro running UniFi Network 10.6.101.
 - **Search, filter, sort** across every record.
 - **Full record support:** A, AAAA, CNAME, MX, TXT, SRV, including the parts the
   API is fussy about (see Gotchas).
+- **Conditional forwarding.** `FORWARD_DOMAIN` sends a domain's queries to
+  another resolver. A forward on a parent zone does not shadow local records
+  under it, so a zone split between UniFi and another authoritative server works:
+  forward the parent, keep the specific records local.
 - **Migration in.** Pull records from Pi-hole or Technitium over their APIs, or
   paste a zone file. The zone-file path speaks RFC 1035, so it also covers BIND,
   PowerDNS and a source server that is already switched off.
@@ -80,7 +84,10 @@ Verified against a UDM Pro running UniFi Network 10.6.101.
   resolver alongside a private one, which silently defeats every filtering
   control below it.
 
-Not built: a DNS query log. See `TELEMETRY.md`, and Roadmap below.
+Not built: a per-query DNS log. UniFi has no such thing, and the flow telemetry
+behind the Gateway DNS page aggregates rather than logging every lookup. See
+[docs/TELEMETRY.md](docs/TELEMETRY.md) for what those numbers can and cannot
+support.
 
 ## Quick start
 
@@ -111,6 +118,17 @@ Also set **`UNIFI_HOST`** if your gateway is not on `https://192.168.1.1`.
 docker compose up -d
 open http://localhost:8080
 ```
+
+Prebuilt images are published to GHCR for `linux/amd64` and `linux/arm64`, if you
+would rather not build from source:
+
+```
+ghcr.io/jknyght9/unifi-dns-backend:0.2.0
+ghcr.io/jknyght9/unifi-dns-frontend:0.2.0
+```
+
+Note the tags carry no leading `v`: a `v0.2.0` release publishes `0.2.0` and
+`0.2`, alongside `latest` and a `sha-` tag per commit.
 
 First run: go to **Apex domains** and add the domains you use. The page suggests
 candidates inferred from records already on the gateway, so you can usually
@@ -178,6 +196,8 @@ Verified by round-tripping against real hardware:
 | `categories` cannot be empty | Last category removal switches the profile off instead |
 | Content filtering needs a full-object `PUT` on the item path | Client merges current state before writing |
 | `.like()` in the filter DSL returns 200 with zero rows | Never used; filtering is client-side |
+| `FORWARD_DOMAIN` rejects underscore labels (`_msdcs.example.net`), while SRV *requires* them on `service`/`protocol` | Two different validators; the editor surfaces the gateway's own error |
+| `FORWARD_DOMAIN.ipAddress` takes one IP, and duplicate domains are accepted silently | Two resolvers means two objects; records are keyed on id, never on domain |
 
 ## Development
 
