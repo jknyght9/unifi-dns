@@ -1,6 +1,8 @@
 export type RecordType =
   | "A_RECORD" | "AAAA_RECORD" | "CNAME_RECORD"
-  | "MX_RECORD" | "TXT_RECORD" | "SRV_RECORD";
+  | "MX_RECORD" | "TXT_RECORD" | "SRV_RECORD"
+  /** Conditional forwarding, not a record, but stored and returned alongside them. */
+  | "FORWARD_DOMAIN";
 
 /** Records reach the gateway two different ways.
  *  `policy` lives in the DNS store and is free-standing.
@@ -86,12 +88,14 @@ export interface DriftResponse {
 
 export const RECORD_TYPES: RecordType[] = [
   "A_RECORD", "AAAA_RECORD", "CNAME_RECORD", "MX_RECORD", "TXT_RECORD", "SRV_RECORD",
+  "FORWARD_DOMAIN",
 ];
 
 /** UniFi accepts ttlSeconds only on these; sending it elsewhere is a 400. */
 export const TTL_CAPABLE = new Set<RecordType>(["A_RECORD", "AAAA_RECORD", "CNAME_RECORD"]);
 
-export const shortType = (t: RecordType) => t.replace("_RECORD", "");
+export const shortType = (t: RecordType) =>
+  t === "FORWARD_DOMAIN" ? "FORWARD" : t.replace("_RECORD", "");
 
 
 /* ------------------------------------------------------- DNS settings ---- */

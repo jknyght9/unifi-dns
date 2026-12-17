@@ -7,7 +7,12 @@ wrong by hand. Verified against UniFi Network 10.5.67:
     `Unknown request body property '$.ttlSeconds'` on MX/TXT/SRV.
   - `id` in a PUT body is rejected; it belongs in the path only.
   - `metadata` is response-only.
-  - SRV splits `_service._proto.name` into three separate fields.
+  - SRV splits `_service._proto.name` into three separate fields, and the
+    service and protocol keep their leading underscores: sending `ldap`/`tcp`
+    instead of `_ldap`/`_tcp` is rejected with `Invalid protocol`.
+  - FORWARD_DOMAIN is conditional forwarding rather than a record, but the
+    gateway returns it from the same endpoint, so it has to be modelled here
+    or listing records fails to validate.
 
 Encoding those rules here means the model, not the caller, is responsible for
 producing a payload the gateway will accept.
@@ -27,6 +32,7 @@ CNAME = "CNAME_RECORD"
 MX = "MX_RECORD"
 TXT = "TXT_RECORD"
 SRV = "SRV_RECORD"
+FORWARD = "FORWARD_DOMAIN"
 
 DEFAULT_TTL = 300
 
@@ -159,8 +165,32 @@ class SRVRecord(_RecordBase):
         return f"{self.priority} {self.weight} {self.port} {self.server_domain}"
 
 
+class ForwardDomain(_RecordBase):
+    """Conditional forwarding: send a domain's queries to another resolver.
+
+    Not a DNS record, but it lives in the same collection and is returned by the
+    same endpoint, so it must be modelled or `list_records()` rejects the page.
+
+    Verified on Network 11.1.61: `ipAddress` is a single IP string. A JSON array
+    is a type mismatch and a comma-separated string fails IP validation. To
+    forward one domain to several resolvers, create one object per address; the
+    gateway accepts duplicate domains without complaint, which is also why
+    callers must key on the record id rather than on the domain.
+    """
+
+    type: Literal["FORWARD_DOMAIN"] = FORWARD
+    ip_address: IPv4Address | IPv6Address = Field(alias="ipAddress")
+
+    @property
+    def value(self) -> str:
+        return str(self.ip_address)
+
+
 DnsRecord = Annotated[
-    Union[ARecord, AAAARecord, CNAMERecord, MXRecord, TXTRecord, SRVRecord],
+    Union[
+        ARecord, AAAARecord, CNAMERecord, MXRecord, TXTRecord, SRVRecord,
+        ForwardDomain,
+    ],
     Field(discriminator="type"),
 ]
 

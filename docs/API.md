@@ -137,6 +137,52 @@ The record ID goes in the **path only**. Including `id` in the body returns
 }
 ```
 
+### FORWARD_DOMAIN
+
+Conditional forwarding, returned from the same endpoint as records. Verified on
+Network 11.1.61.
+
+```jsonc
+{ "type": "FORWARD_DOMAIN", "enabled": true,
+  "domain": "_msdcs.example.net", "ipAddress": "10.1.10.5" }
+```
+
+| Case | Result |
+|---|---|
+| `ipAddress` omitted | **400** `ipAddress must not be null` |
+| `ipAddress` as a JSON array | **400** `Type mismatch for request body property '$.ipAddress'` |
+| `ipAddress` comma-separated | **400** `ipAddress must be valid IP format` |
+| Second object, same `domain`, different IP | **accepted (201)** |
+| `domain` containing an underscore label | **400** `domain must be valid domain` |
+
+One address per object. Forwarding a domain to two resolvers means two objects
+with the same `domain`. Because duplicate domains are accepted silently, a
+reconciler that creates-if-absent by domain name accumulates duplicates; key on
+the record id instead.
+
+**Underscore labels are rejected.** `_msdcs.example.net` and `_tcp.example.net`
+both fail validation, while `sub.example.net` and `DomainDnsZones.example.net`
+are accepted. This rules out conditional-forwarding the underscore subzones that
+Active Directory uses for service discovery.
+
+Note the asymmetry with SRV: `SRV_RECORD` accepts `service: "_ldap"` and
+`protocol: "_tcp"` without complaint. Underscores are fine in those fields and
+rejected in `FORWARD_DOMAIN.domain`. Two different validators.
+
+Whether the resolver round-robins across duplicate forwards or prefers the first
+is untested.
+
+### SRV service and protocol keep their underscores
+
+```
+service "_ldap", protocol "_tcp"  -> 201
+service "ldap",  protocol "tcp"   -> 400 Invalid protocol
+```
+
+The label really is split into three fields, but stripping the underscores while
+splitting is rejected. Legacy v2 renders the stored result as
+`_ldap._tcp.example.net`.
+
 ### Verified behaviour
 
 | Case | Result |

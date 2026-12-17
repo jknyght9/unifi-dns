@@ -55,6 +55,9 @@ RECORDS = [
     {"type": "CNAME_RECORD", "id": rid(), "enabled": True,
      "metadata": {"origin": "USER_DEFINED"}, "domain": "git.example.internal",
      "targetDomain": "nas.example.internal", "ttlSeconds": 300},
+    {"type": "FORWARD_DOMAIN", "id": rid(), "enabled": True,
+     "metadata": {"origin": "USER_DEFINED"}, "domain": "ad.example.internal",
+     "ipAddress": "10.10.0.60"},
     {"type": "TXT_RECORD", "id": rid(), "enabled": True,
      "metadata": {"origin": "USER_DEFINED"}, "domain": "example.internal",
      "text": "v=spf1 -all"},
@@ -280,6 +283,14 @@ class Handler(BaseHTTPRequestHandler):
             if "id" in b:
                 return self.send(err("api.request.unknown-property",
                                      "Unknown request body property '$.id'"), 400)
+            if b.get("type") == "FORWARD_DOMAIN" and not b.get("ipAddress"):
+                return self.send(err("api.request.error",
+                                     "ipAddress must not be null"), 400)
+            if b.get("type") == "FORWARD_DOMAIN" and not isinstance(
+                    b.get("ipAddress"), str):
+                return self.send(err("api.request.type-mismatch",
+                                     "Type mismatch for request body property "
+                                     "'$.ipAddress'"), 400)
             if b.get("type") not in TTL_CAPABLE and "ttlSeconds" in b:
                 return self.send(err("api.request.unknown-property",
                                      "Unknown request body property '$.ttlSeconds'"), 400)

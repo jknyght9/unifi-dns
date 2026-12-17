@@ -18,6 +18,9 @@ function toPayload(
     case "CNAME_RECORD": return { ...base, targetDomain: value.trim() };
     case "MX_RECORD": return { ...base, mailServerDomain: value.trim(), priority };
     case "TXT_RECORD": return { ...base, text: value };
+    // One address per object. The gateway rejects an array and rejects a
+    // comma-separated string, so forwarding to two resolvers means two objects.
+    case "FORWARD_DOMAIN": return { ...base, ipAddress: value.trim() };
     case "SRV_RECORD": {
       const parts = fqdn.trim().toLowerCase().split(".");
       const [service, protocol, ...rest] = parts;
@@ -33,6 +36,7 @@ const VALUE_LABEL: Record<RecordType, string> = {
   A_RECORD: "IPv4 address", AAAA_RECORD: "IPv6 address",
   CNAME_RECORD: "Target domain", MX_RECORD: "Mail server",
   TXT_RECORD: "Text", SRV_RECORD: "Server domain",
+  FORWARD_DOMAIN: "Resolver IP address",
 };
 
 export function RecordEditor(
@@ -86,8 +90,20 @@ export function RecordEditor(
               UniFi rejects a TTL on {shortType(type)} records, so it is omitted.
             </div>
           )}
+          {type === "FORWARD_DOMAIN" && (
+            <div className="banner">
+              Conditional forwarding, not a record: queries for this domain and
+              everything under it go to the resolver below instead of being answered
+              here. To forward to a second resolver, add another entry for the same
+              domain; one address per entry.
+            </div>
+          )}
           <label>
-            {isSrv ? "Full name (_service._proto.domain)" : "Name (FQDN)"}
+            {isSrv
+              ? "Full name (_service._proto.domain)"
+              : type === "FORWARD_DOMAIN"
+                ? "Domain to forward"
+                : "Name (FQDN)"}
             <input value={fqdn} onChange={(e) => setFqdn(e.target.value)}
                    placeholder={isSrv ? "_sip._tcp.example.internal" : "nas.example.internal"}
                    className="mono" />

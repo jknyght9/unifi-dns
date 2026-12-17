@@ -12,6 +12,18 @@ const WINDOWS = [
 
 const n = (v: number) => v.toLocaleString();
 
+/** How stale the data is. `coverage.oldest` was shown here previously, which is
+ *  the start of retained history and so never changes: it read as "stuck on
+ *  25 Aug" even while collection was working normally. Freshness is the newest
+ *  row, not the oldest. */
+function sinceLabel(iso: string): string {
+  const secs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (secs < 90) return "updated just now";
+  if (secs < 5400) return `updated ${Math.round(secs / 60)} min ago`;
+  if (secs < 172800) return `updated ${Math.round(secs / 3600)} h ago`;
+  return `updated ${Math.round(secs / 86400)} d ago`;
+}
+
 function Bars({ rows, danger }: { rows: { k: string; v: number }[]; danger?: boolean }) {
   const max = Math.max(1, ...rows.map((r) => r.v));
   return (
@@ -80,9 +92,10 @@ export function DashboardPage() {
                   onClick={() => setHours(w.h)}>{w.label}</button>
         ))}
         <div className="spacer" />
-        {s?.coverage.oldest && (
-          <span className="dim" style={{ fontSize: 12 }}>
-            data since {new Date(s.coverage.oldest).toLocaleString()}
+        {s?.coverage.newest && (
+          <span className="dim" style={{ fontSize: 12 }}
+                title={`Collected data spans\n${new Date(s.coverage.oldest!).toLocaleString()}\n to ${new Date(s.coverage.newest).toLocaleString()}`}>
+            {sinceLabel(s.coverage.newest)}
           </span>
         )}
         <button className="btn sm" disabled={collect.isPending}
