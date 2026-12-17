@@ -169,8 +169,51 @@ Note the asymmetry with SRV: `SRV_RECORD` accepts `service: "_ldap"` and
 `protocol: "_tcp"` without complaint. Underscores are fine in those fields and
 rejected in `FORWARD_DOMAIN.domain`. Two different validators.
 
-Whether the resolver round-robins across duplicate forwards or prefers the first
-is untested.
+### Forwarding a parent zone, and what wins
+
+Measured on Network 11.1.61, then confirmed in a production deployment.
+
+A forward for a parent zone does **not** shadow local records under it. dnsmasq
+answers from its own host-records and consults the forward only for names it has
+no local answer for:
+
+```
+FORWARD_DOMAIN example.net -> 10.0.0.14   (a DNS server that knows nothing of vault)
+
+A   vault.example.net        -> 10.0.0.100   answered locally by UniFi
+SRV _ldap._tcp.example.net   -> from the forward target
+A   unrelated.other.net      -> unaffected
+```
+
+This is the way to serve a zone that is split between UniFi and another
+authoritative server: forward the parent and keep the specific records local. It
+also sidesteps the underscore restriction, because the underscore subzones are
+never named to UniFi, only the parent is.
+
+**Direction matters, and only this direction works.** The forward target may
+answer `NXDOMAIN` *authoritatively* for the names UniFi holds:
+
+```
+dig vault.example.net @10.0.0.14
+->>HEADER<<- status: NXDOMAIN
+flags: qr aa rd ra ad          <-- aa: authoritative denial, not a deferral
+```
+
+So clients must query the UniFi resolver, which has both halves. Pointing them
+at the forward target directly gets an authoritative NXDOMAIN for every
+UniFi-held name, with no fallback.
+
+**Unverified:** with two FORWARD_DOMAIN objects for one domain, whether the
+resolver round-robins, prefers the first, or fails over on timeout. Both targets
+did appear in answers in the deployment above, but no target was taken down to
+test failover. Negative-caching duration for a name held by neither side is also
+untested.
+
+**Timing:** a newly created forward took roughly 13 seconds to become
+observable, measured independently in two deployments. Deleting one took longer
+than 60 seconds to fully settle. Both are far longer than the 1 to 2 second
+reload an ordinary record write causes, so allow for it in any verification
+step.
 
 ### SRV service and protocol keep their underscores
 
